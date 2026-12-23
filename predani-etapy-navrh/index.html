@@ -428,6 +428,32 @@
 <div class="zoom" id="zoom" role="dialog" aria-label="Galerie"><img alt=""><button class="zn zp" type="button" aria-label="Předchozí">‹</button><button class="zn zx" type="button" aria-label="Další">›</button><button class="zc" type="button" aria-label="Zavřít">✕</button><div class="ztools"><button class="zo" type="button">Originál / Upravené (X)</button><button class="zk" type="button">Okomentovat později (K)</button><button class="zv" type="button">Vyřadit (V)</button></div><div class="zcis"></div><div class="zt"></div></div>
 
 
+<script>/* Odeslání do naší schránky (nabidky/_web/schranka/, od 22. 12. 2026 místo ntfy.sh, které zprávy z webů nebere).
+   fdPosli(kanál, {title, message, tags, click, id, cas}, odchod) splní slib, až když schránka potvrdí uložení, jinak skončí chybou.
+   Druhý pokus se stejným textem má stejné id, takže se u nás nic nezdvojí. Bez vlastních hlaviček, Google je z cizí stránky nepustí.
+   fdHlaska(věta, text) ukáže klientovi, že se něco nedostalo k nám, a nabídne mu e-mail; fdHlaska() ji schová. */
+(function(){
+  var ADRESA='https://script.google.com/macros/s/AKfycbwx-6KRlPfW48vY2iNDpIjnICmi3XqZI6yuV7VwgwmaAY8zRJ_DgO7Ccs6GdDlCsReN/exec', ceka={};
+  function nid(){try{return crypto.randomUUID()}catch(e){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)}}
+  window.fdPosli=function(kanal,z,odchod){
+    var k=JSON.stringify([kanal,z.title,z.message]), id=z.id||ceka[k]||(ceka[k]=nid()), c, t;
+    var o={method:'POST',credentials:'omit',body:JSON.stringify({kanal:kanal,id:id,title:z.title||'',message:z.message,tags:z.tags||[],click:z.click||location.origin+location.pathname,cas:z.cas||0})};
+    if(odchod) o.keepalive=true;
+    else if(window.AbortController){c=new AbortController();o.signal=c.signal;t=setTimeout(function(){c.abort()},30000);}
+    return fetch(ADRESA,o).then(function(r){return r.json()}).then(function(j){clearTimeout(t);if(!j||j.ok!==true) throw new Error(j&&j.chyba||'odmitnuto');delete ceka[k];return {ok:true,id:id}},function(e){clearTimeout(t);throw e});
+  };
+  window.fdPosli.relace=nid().slice(0,13);
+  window.fdHlaska=function(veta,text){
+    var el=document.getElementById('fd-hlaska'), a;
+    if(!veta){if(el) el.style.display='none';return}
+    if(!el){el=document.createElement('div');el.id='fd-hlaska';el.setAttribute('role','status');document.body.appendChild(el);
+      el.style.cssText='position:fixed;left:12px;bottom:72px;z-index:99;max-width:min(360px,calc(100vw - 24px));background:#0e1310;color:#f0b59f;border:1px solid #e08a6a;border-radius:10px;padding:10px 14px;font:500 13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 12px 30px -8px rgba(0,0,0,.7)';}
+    el.textContent=veta+' ';el.style.display='block';
+    a=document.createElement('a');a.textContent='Poslat e-mailem';a.style.color='#e6cf9a';
+    a.href='mailto:honza@frantisekdron.cz?subject='+encodeURIComponent(document.title)+'&body='+encodeURIComponent(text||'');el.appendChild(a);
+  };
+})();
+</script>
 <script>
 (function(){
   var TOPIC='fd-nabidky-48c2f0103d78', TITLE='Verde Slaný · etapy NÁVRH (ke schválení)', KEY='fdpredani:'+location.pathname;
@@ -438,10 +464,9 @@
   var st={}; try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
   function post(title,msg,tags,beacon){
-    var body=JSON.stringify({topic:TOPIC,title:title,message:msg,tags:tags||[],click:URL_});
-    if(LOCAL){ window.__ntfy.push(JSON.parse(body)); return beacon?true:Promise.resolve(); }   // lokální náhled nic neposílá
-    if(beacon&&navigator.sendBeacon) return navigator.sendBeacon('https://ntfy.sh/',body);
-    return fetch('https://ntfy.sh/',{method:'POST',body:body}).then(function(r){if(!r.ok)throw new Error(r.status);return r});
+    var z={title:title,message:msg,tags:tags||[],click:URL_};
+    if(LOCAL){ window.__ntfy.push(z); return Promise.resolve(); }   // lokální náhled nic neposílá
+    return fdPosli('nabidky',z,beacon===true);
   }
   var qs=[].slice.call(document.querySelectorAll('.q[data-q]'));
   var vy=[].slice.call(document.querySelectorAll('input[data-vyr]'));
@@ -497,7 +522,7 @@
       .finally(function(){ b.disabled=false; });
   });
   function zaloha(){ if(!st.dirty) return; var c=collect(); if(!c.text) return;
-    if(post(TITLE+' · rozepsané odpovědi (neodeslané tlačítkem)', c.text.slice(0,3500), ['pencil2'], true)){ st.dirty=false; save(); } }
+    post(TITLE+' · rozepsané odpovědi (neodeslané tlačítkem)', c.text.slice(0,3500), ['pencil2'], true).then(function(){ st.dirty=false; save(); }).catch(function(){}); }
   addEventListener('pagehide',zaloha);
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden') zaloha(); });
   function fmt(iso){ try{ return new Date(iso).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}) }catch(e){ return iso } }
